@@ -6,12 +6,13 @@
 // day was possible.
 //
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { PROGRAM, nextDayAfter } from '../config.js';
 import { prescribe, STATUS_STYLE } from '../progression.js';
 import { setBonus } from '../mesocycles.js';
 import { today as todayIso, daysAgo } from '../analysis.js';
 import { addSet, addSets, removeSet, addGrappling, saveNote, noteFor } from '../store.js';
+import { nextUp, restFor, clock } from '../rest.js';
 import { Pill, Track } from '../ui.jsx';
 
 function BlockHeader({ meso }) {
@@ -126,6 +127,7 @@ function SetLogger({ exercise, prescription, loggedSets, day, block, spec, onLog
           + Add a set
         </button>
         <span className="muted">
+          Rest {clock(restFor(exercise))} between sets.{' '}
           {anyLogged && 'Tap ✓ to undo. '}
           {rowCount > prescription.sets && 'Extra sets count as volume, never against progression.'}
         </span>
@@ -159,12 +161,12 @@ function AccessoryLogger({ exercise, prescription, loggedSets, day, block, spec,
         style={done ? { background: 'var(--good-bg)', color: 'var(--good)' } : undefined}>
         {done ? `✓ Done — ${loggedSets.length} × ${prescription.targetReps}. Tap to clear` : `Mark ${prescription.sets} × ${prescription.targetReps} done`}
       </button>
+      <span className="muted">Rest {clock(restFor(exercise))} between sets.</span>
     </div>
   );
 }
 
-function ExerciseCard({ exercise, index, history, block, spec, loggedSets, day, onLogged }) {
-  const p = prescribe({ exercise, exerciseIndex: index, history, block, spec });
+function ExerciseCard({ exercise, index, prescription: p, block, spec, loggedSets, day, onLogged }) {
   const style = STATUS_STYLE[p.status] || STATUS_STYLE.hold;
   const bonus = setBonus(block, spec, index);
 
@@ -248,6 +250,55 @@ function SessionNote({ date, day, block, onSaved }) {
   );
 }
 
+// Counted from when the last set was saved rather than by a running interval,
+// so it is still right after the screen locks or the phone leaves the app.
+// Past a quarter of an hour the session has clearly moved on, and it hides.
+const STALE_SECONDS = 15 * 60;
+
+function RestBar({ next }) {
+  const [now, setNow] = useState(() => Date.now());
+  // Buzz once when a countdown that was running reaches zero — not when the
+  // app is reopened long after, nor when a set cuts the rest short. Android
+  // only: iOS has no vibration API.
+  const armed = useRef(false);
+  const since = next?.since;
+  useEffect(() => {
+    armed.current = false;
+    if (!since) return undefined;
+    setNow(Date.now());
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [since]);
+
+  const elapsed = since ? (now - Date.parse(since)) / 1000 : 0;
+  const remaining = next ? next.seconds - elapsed : 0;
+
+  useEffect(() => {
+    if (remaining > 0) armed.current = true;
+    else if (armed.current) { armed.current = false; navigator.vibrate?.(200); }
+  }, [since, remaining > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!next || elapsed > STALE_SECONDS) return null;
+
+  const resting = remaining > 0;
+  const name = next.exercise.name;
+  const what = !next.between
+    ? `Set ${next.set} of ${name}`
+    : next.shared.length
+      ? `Next: ${name} · shares ${next.shared.join(', ').toLowerCase()}`
+      : `Next: ${name} · nothing shared, start once set up`;
+
+  return (
+    <div className={`rest-bar${resting ? '' : ' ready'}`} role="timer" aria-live="off">
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="label">{resting ? 'Rest' : next.seconds ? 'Rested' : 'Change over'}</div>
+        <div className="rest-what">{what}</div>
+      </div>
+      <div className="rest-clock">{resting ? clock(remaining) : next.seconds ? 'Go' : '→'}</div>
+    </div>
+  );
+}
+
 export default function Today({ meso, day, history, data, grappling, lastSessionDate, onToast }) {
   const iso = todayIso();
   const plan = PROGRAM[day];
@@ -259,6 +310,10 @@ export default function Today({ meso, day, history, data, grappling, lastSession
     (byExerciseToday[r.exercise] ||= []).push(r);
   }
   for (const list of Object.values(byExerciseToday)) list.sort((a, b) => a.set - b.set);
+
+  const prescriptions = plan.exercises.map((exercise, i) =>
+    prescribe({ exercise, exerciseIndex: i, history, block, spec }));
+  const next = nextUp(plan.exercises.map((e, i) => ({ ...e, sets: prescriptions[i].sets })), loggedToday);
 
   const yesterday = daysAgo(1);
   const recentMat = grappling.find((g) => g.date === iso || g.date === yesterday);
@@ -333,13 +388,15 @@ export default function Today({ meso, day, history, data, grappling, lastSession
         </div>
       )}
 
+      <RestBar next={next} />
+
       <div className="stack">
         {plan.exercises.map((exercise, i) => (
           <ExerciseCard
             key={exercise.name + i}
             exercise={exercise}
             index={i}
-            history={history}
+            prescription={prescriptions[i]}
             block={block}
             spec={spec}
             day={day}

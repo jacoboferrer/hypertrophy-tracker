@@ -224,6 +224,23 @@ tr:last-child td { border-bottom: none; }
 }
 .field textarea { min-height: 96px; font-family: var(--mono); font-size: 13px; resize: vertical; }
 
+/* ── Rest bar ───────────────────────────────────────────────────────── */
+/* Sticks just under the nav (52px items + 1px rule) while the cards scroll. */
+.rest-bar {
+  position: sticky; top: 53px; z-index: 90;
+  display: flex; align-items: center; gap: 12px; padding: 10px var(--pad);
+  background: var(--info-bg); border: 1px solid var(--info-line); border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0,0,0,.06);
+}
+.rest-bar .label { color: var(--info); }
+.rest-bar.ready { background: var(--good-bg); border-color: var(--good-line); }
+.rest-bar.ready .label, .rest-bar.ready .rest-clock { color: var(--good); }
+.rest-what { font-size: 13.5px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.rest-clock {
+  font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums; color: var(--info); flex-shrink: 0;
+}
+
 /* ── Empty state ────────────────────────────────────────────────────── */
 .empty { text-align: center; padding: 44px 20px; color: var(--ink-3); font-size: 14px; }
 

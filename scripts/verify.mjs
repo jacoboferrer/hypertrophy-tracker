@@ -6,6 +6,7 @@ import { PROGRAM, DAY_ORDER, nextDayAfter, BODY_PARAMS } from '../src/config.js'
 import { canonical, metaFor } from '../src/exercises.js';
 import { BLOCKS, mesocycleState, rotationSpec, PROGRAM_START, TOTAL_PLANNED_SESSIONS } from '../src/mesocycles.js';
 import { prescribe } from '../src/progression.js';
+import { nextUp, sharedMuscles, restFor, clock } from '../src/rest.js';
 import { toSessions, byExercise, volumePerRotation, smoothSeries, daysAgo } from '../src/analysis.js';
 import { parseRows } from '../src/sheets.js';
 import { addSet, addSets, pendingRecords, markSynced, clearAll, removeSet, saveNote, noteFor, addBodyweight, deletedIds } from '../src/store.js';
@@ -219,6 +220,39 @@ const midDeload = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHis
 check('logging deload sets does not compound the 60%', midDeload.weight === 35, `${midDeload.weight} kg`);
 const notDeload = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(0), block: byId.M2, spec: rotationSpec(byId.M2, 4) });
 check('an ordinary session is still read as the last one', notDeload.lastSummary.date === '2026-10-08');
+
+// ── 4e. Rest between sets and exercises ───────────────────────────────────
+console.log('\nRest');
+const dayC = PROGRAM.C.exercises.map((e) => ({ ...e }));
+const setAt = (exercise, set, loggedAt) => ({ exercise, set, reps: 10, weight: 10, loggedAt });
+const t0 = '2026-12-02T08:00:00.000Z';
+check('compounds rest 2:30, isolation 1:30, accessories 1:00',
+  [restFor({ type: 'Compound' }), restFor({ type: 'Isolation' }), restFor({ type: 'Accessory' })].map(clock).join(' ') === '2:30 1:30 1:00');
+const midPress = nextUp(dayC, [setAt('Leg Press', 1, '2026-12-02T07:50:00.000Z'), setAt('Dumbbell Shoulder Press', 1, t0)]);
+check('mid-exercise, the next set of the same lift waits a full rest',
+  midPress.exercise.name === 'Dumbbell Shoulder Press' && midPress.set === 2 && midPress.seconds === 150 && midPress.since === t0,
+  JSON.stringify(midPress));
+const pressDone = [1, 2, 3].map((n) => setAt('Dumbbell Shoulder Press', n, `2026-12-02T08:0${n}:00.000Z`));
+const legsThenPress = nextUp(dayC, [setAt('Leg Press', 1, '2026-12-02T07:50:00.000Z'), setAt('Leg Press', 2, '2026-12-02T07:52:00.000Z'),
+  setAt('Leg Press', 3, '2026-12-02T07:54:00.000Z')]);
+check('leg press to shoulder press shares nothing — change over, no countdown',
+  legsThenPress.exercise.name === 'Dumbbell Shoulder Press' && legsThenPress.between && legsThenPress.seconds === 0,
+  JSON.stringify(legsThenPress));
+check('shoulder press and overhead extension share triceps',
+  sharedMuscles('Dumbbell Shoulder Press', 'Overhead Tricep Extension').join() === 'Triceps');
+check('cable row and face pulls share rear delts', sharedMuscles('Cable Row', 'Face Pulls').join() === 'Rear delts');
+check('incidental credit is not sharing — squat does not delay a leg curl', sharedMuscles('Barbell Back Squat', 'Leg Curl').length === 0);
+const throughRow = ['Leg Press', 'Dumbbell Shoulder Press', 'Cable Row'].flatMap((name, k) =>
+  [1, 2, 3].map((n) => setAt(name, n, `2026-12-02T08:${k}${n}:00.000Z`)));
+const toFacePulls = nextUp(dayC, throughRow);
+check('after the last row set, face pulls wait the longer of the two rests',
+  toFacePulls.exercise.name === 'Face Pulls' && toFacePulls.shared.join() === 'Rear delts' && toFacePulls.seconds === 150,
+  JSON.stringify(toFacePulls));
+check('a skipped exercise is offered before the optional ones',
+  nextUp(dayC, pressDone).exercise.name === 'Leg Press');
+check('nothing to time before the first app-logged set', nextUp(dayC, [{ exercise: 'Leg Press', set: 1 }]) === null);
+const allDone = dayC.flatMap((e) => Array.from({ length: e.sets }, (_, i) => setAt(e.name, i + 1, `2026-12-02T09:${String(i).padStart(2, '0')}:00.000Z`)));
+check('nothing to time once every exercise is done', nextUp(dayC, allDone) === null);
 
 // ── 5. Volume attribution ─────────────────────────────────────────────────
 console.log('\nVolume');

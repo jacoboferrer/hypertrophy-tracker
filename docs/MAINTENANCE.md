@@ -120,6 +120,18 @@ count toward any block.
 before adding load, block restarts, and the 21-day `DETRAINING_DAYS` threshold
 for the re-entry discount.
 
+### Change rest times
+
+`src/rest.js`:
+
+- `REST_SECONDS` — rest between sets by exercise `type` (150 / 90 / 60 s)
+- `SHARED` — the muscle credit at which two consecutive exercises count as
+  sharing a muscle, which earns a full rest instead of a change-over. It reads
+  the `muscles` in `EXERCISE_META`, so a new exercise needs those filled in.
+
+The countdown runs from the `loggedAt` stamp of the last set saved, which is
+why `parseAppTabs()` in `src/sheets.js` must keep reading column L.
+
 ### Change the Apps Script (the write endpoint)
 
 Editing `apps-script/Code.gs` in the repo changes **nothing** by itself — it is
