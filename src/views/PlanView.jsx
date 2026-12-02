@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import { PROGRAM, DAY_ORDER } from '../config.js';
-import { BLOCKS, TOTAL_PLANNED_SESSIONS, rotationSpec } from '../mesocycles.js';
+import { BLOCKS, TOTAL_PLANNED_SESSIONS, RAMPS, rotationSpec } from '../mesocycles.js';
 import { prescribe, STATUS_STYLE } from '../progression.js';
 import { Pill } from '../ui.jsx';
 
@@ -49,6 +49,67 @@ function YearStrip({ meso }) {
   );
 }
 
+const SHAPES = Object.keys(RAMPS).map(Number);
+const blocksWith = (n) => BLOCKS.filter((b) => b.rotations === n).map((b) => b.id);
+
+/** The ramp for an n-rotation block, rotation by rotation, then its deload. */
+function RampTable({ n, meso }) {
+  const shape = { kind: 'ramp', rotations: n, sessions: n * 3 + 1 };
+  const peak = BLOCKS.filter((b) => b.rotations === n && b.extraAccessorySet).map((b) => b.id);
+  const stepLabel = ['base', '+1 on lift 1', '+1 on lift 3',
+    peak.length ? `peak · +1 on lift 4 in ${peak.join(', ')}` : 'hold peak'];
+  const here = meso.block.rotations === n;
+
+  return (
+    <table style={{ marginTop: 10 }}>
+      <thead>
+        <tr><th>Position</th><th>Sessions</th><th>Sets</th><th>RIR</th></tr>
+      </thead>
+      <tbody>
+        {Array.from({ length: n + 1 }, (_, r) => {
+          const sp = rotationSpec(shape, r * 3);
+          const prev = r > 0 ? rotationSpec(shape, (r - 1) * 3) : null;
+          const sets = sp.isDeload ? 'halved' : prev && sp.step === prev.step ? 'hold' : stepLabel[sp.step];
+          return (
+            <tr key={r} style={{ background: here && meso.spec.label === sp.label ? 'var(--accent-soft)' : undefined }}>
+              <td style={{ color: 'var(--ink)', fontWeight: 600 }}>{sp.label}</td>
+              <td className="mono">{sp.isDeload ? r * 3 + 1 : `${r * 3 + 1}–${r * 3 + 3}`}</td>
+              <td>{sets}</td>
+              <td className="mono">{sp.rir}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function MesocycleCard({ meso }) {
+  // The block you are in, or the next ramp block when you are in a hold.
+  const upcoming = meso.block.rotations
+    ?? BLOCKS.slice(meso.blockIndex).find((b) => b.rotations)?.rotations
+    ?? SHAPES[0];
+  const [n, setN] = useState(upcoming);
+
+  return (
+    <div className="card">
+      <div className="label">One mesocycle</div>
+      <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        {SHAPES.map((k) => (
+          <button key={k} className={`btn small${n === k ? ' primary' : ''}`} onClick={() => setN(k)}>
+            {k} rotations · {blocksWith(k).join(', ')}
+          </button>
+        ))}
+      </div>
+      <RampTable n={n} meso={meso} />
+      <div className="muted" style={{ marginTop: 10 }}>
+        Six-rotation blocks stretch the middle, not the end: the two extra rotations repeat RIR 2 and 1,
+        and only the last runs near failure.
+      </div>
+    </div>
+  );
+}
+
 export default function PlanView({ meso, history }) {
   const [day, setDay] = useState(meso.currentDay || 'A');
   const plan = PROGRAM[day];
@@ -59,8 +120,8 @@ export default function PlanView({ meso, history }) {
       <div>
         <h1>The 2026–27 plan</h1>
         <p className="dim" style={{ marginTop: 6 }}>
-          Eight blocks, {TOTAL_PLANNED_SESSIONS} sessions, about 2.5 lifting sessions a week — the rate you
-          actually sustained through April and May. A block ends on its last session, whatever the calendar did.
+          {BLOCKS.length} blocks and {TOTAL_PLANNED_SESSIONS} sessions, at the two and a half to three lifting
+          sessions a week you have actually sustained. A block ends on its last session, whatever the calendar did.
         </p>
       </div>
 
@@ -69,33 +130,11 @@ export default function PlanView({ meso, history }) {
         <div style={{ marginTop: 12 }}><YearStrip meso={meso} /></div>
         <div className="muted" style={{ marginTop: 10 }}>
           Currently in <b style={{ color: 'var(--ink)' }}>{block.id} · {block.name}</b>,
-          session {meso.sessionNumber} of {block.sessions} · {meso.totalDone} of {TOTAL_PLANNED_SESSIONS} logged since 7 Sep.
+          session {meso.sessionNumber} of {block.sessions} · {meso.totalDone} of {TOTAL_PLANNED_SESSIONS} logged since 17 Aug.
         </div>
       </div>
 
-      <div className="card">
-        <div className="label">One mesocycle</div>
-        <table style={{ marginTop: 10 }}>
-          <thead>
-            <tr><th>Position</th><th>Sessions</th><th>Sets</th><th>RIR</th></tr>
-          </thead>
-          <tbody>
-            {[0, 3, 6, 9, 12].map((s) => {
-              const sp = rotationSpec({ kind: 'ramp', sessions: 13 }, s);
-              const rows = ['base', '+1 on lift 1', '+1 on lift 3', 'hold peak', 'halved'];
-              const idx = s === 12 ? 4 : s / 3;
-              return (
-                <tr key={s} style={{ background: meso.spec.label === sp.label ? 'var(--accent-soft)' : undefined }}>
-                  <td style={{ color: 'var(--ink)', fontWeight: 600 }}>{sp.label}</td>
-                  <td className="mono">{s === 12 ? '13' : `${s + 1}–${s + 3}`}</td>
-                  <td>{rows[idx]}</td>
-                  <td className="mono">{sp.rir}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <MesocycleCard meso={meso} />
 
       <div className="card">
         <div className="label">Session {day}</div>

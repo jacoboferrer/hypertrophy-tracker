@@ -10,7 +10,7 @@
 //
 
 import { metaFor, roundToIncrement } from './exercises.js';
-import { setBonus, DELOAD_ROTATION } from './mesocycles.js';
+import { setBonus, isDeloadSet } from './mesocycles.js';
 
 // A gap longer than this is treated as detrained, which is what re-entry and
 // hold blocks discount against.
@@ -72,7 +72,7 @@ export function sessionHistory(history, name, base) {
         // same weight. A session cut short does not qualify, nor does one that
         // dropped the weight part-way.
         complete: judged.length >= base && judged.every((s) => s.weight >= load),
-        deload: all.some((s) => s.rotation === DELOAD_ROTATION),
+        deload: all.some(isDeloadSet),
       };
     });
 }
@@ -111,7 +111,7 @@ export function prescribe({ exercise, exerciseIndex, history, block, spec }) {
 
   // ── Load ──────────────────────────────────────────────────────────────
   // A deload is not a performance. Measured from it, the next block would
-  // restart one increment below 60% of its load, a hold block would hold 60%,
+  // restart at 60% of its load, a hold block would hold 60%,
   // and a second deload set would take 60% of 60%.
   const past = sessionHistory(history, exercise.name, exercise.sets).filter((s) => !s.deload);
   const last = past[0];
@@ -160,10 +160,21 @@ export function prescribe({ exercise, exerciseIndex, history, block, spec }) {
       message: `Block restart — ${exercise.restart} kg. Re-treading a weight you have beaten is how it moves again` };
   }
 
+  // A new block reopens at the load of the last completed session, two reps
+  // under its floor (never below the range): about RIR 3, so the first rotation
+  // is easy without giving weight back. Stepping the load down instead cost
+  // more than a block could earn back — 2 kg is a quarter of an 8 kg lateral
+  // raise — and curls and raises went in circles through M1–M3. Going all the
+  // way to the bottom of a wide range would only re-create the circle in reps.
+  // A final session cut short at a new load is not a finish to reopen from,
+  // and the load rounds down, never up: 15 kg on 2 kg steps reopens at 14.
   if (firstExposure && block.kind === 'ramp') {
-    return { ...base, targetReps: lo,
-      weight: round(Math.max(last.load - meta.increment, meta.increment)), status: 'restart', lastSummary,
-      message: 'Block restart — one increment below last block’s finish' };
+    const finished = past.find((s) => s.complete);
+    const step = meta.increment || 0.5;
+    const weight = Math.max(step, Math.floor((finished ? finished.load : last.load) / step + 1e-9) * step);
+    const targetReps = Math.min(Math.max(lo, (finished ? finished.minReps : lo) - 2), hi);
+    return { ...base, targetReps, weight, status: 'restart', lastSummary,
+      message: `Block restart — the ${weight} kg you last completed, ${targetReps} reps: an easy first rotation without giving weight back` };
   }
 
   const extraNote = last.extras

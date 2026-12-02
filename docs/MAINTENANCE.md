@@ -108,17 +108,26 @@ count toward any block.
 > (`byId.M2`), never by index. Positional indexing broke silently when a hold
 > block became an intensification one.
 
+A ramp block's length is `...ramp(4)` or `...ramp(6)` — its rotation count;
+`sessions` follows from it. **Never change the rotation count of a block that
+already has sets logged in it**: a deload set is stamped with its block's
+rotation count (4 or 6) and recognised by comparing against it, so changing the
+count would turn old deload sets into working ones, or the reverse.
+
 ### Change intensity or volume progression
 
 `src/mesocycles.js`:
 
-- `RIR_BY_ROTATION` — the `[3, 2, 1.5, 0.5]` ramp
-- `setBonus()` — which lift earns an extra set, and when
+- `RAMPS` — per block length, the RIR target and the set `step` of each
+  rotation: `[3, 2, 1.5, 0.5]` over four rotations, `[3, 2, 2, 1, 1, 0.5]`
+  over six. A new length needs an entry here, or verify fails.
+- `setBonus()` — which lift earns an extra set at each step
 - `rotationSpec()` — deload behaviour (60% load, halved sets, RIR 5)
 
 `src/progression.js` holds the load rules: top-set-not-average, all-sets-at-top
-before adding load, block restarts, and the 21-day `DETRAINING_DAYS` threshold
-for the re-entry discount.
+before adding load, block restarts (same load as the last completed session,
+two reps under its floor), and the 21-day `DETRAINING_DAYS` threshold for the
+re-entry discount.
 
 ### Change rest times
 

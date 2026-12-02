@@ -4,7 +4,7 @@
 
 import { PROGRAM, DAY_ORDER, nextDayAfter, BODY_PARAMS } from '../src/config.js';
 import { canonical, metaFor } from '../src/exercises.js';
-import { BLOCKS, mesocycleState, rotationSpec, PROGRAM_START, TOTAL_PLANNED_SESSIONS } from '../src/mesocycles.js';
+import { BLOCKS, RAMPS, mesocycleState, rotationSpec, setBonus, isDeloadSet, PROGRAM_START, TOTAL_PLANNED_SESSIONS } from '../src/mesocycles.js';
 import { prescribe } from '../src/progression.js';
 import { nextUp, sharedMuscles, restFor, clock } from '../src/rest.js';
 import { toSessions, byExercise, volumePerRotation, smoothSeries, daysAgo } from '../src/analysis.js';
@@ -68,7 +68,58 @@ check('RIR tightens 3 → 2 → 1.5 → 0.5 across rotations',
 check('deload prescribes RIR 5', rotationSpec(BLOCKS[1], 12).rir === 5);
 check('M3 is a full accumulation block, not a lighter intensification one',
   !BLOCKS.find((b) => b.id === 'M3').repShift && !BLOCKS.find((b) => b.id === 'M3').setDelta);
-check(`total planned sessions = ${TOTAL_PLANNED_SESSIONS}`, TOTAL_PLANNED_SESSIONS === 100);
+check(`total planned sessions = ${TOTAL_PLANNED_SESSIONS}`, TOTAL_PLANNED_SESSIONS === 104);
+
+// ── 2b. Six-rotation blocks from M4 ───────────────────────────────────────
+console.log('\nBlock lengths');
+const ids = BLOCKS.map((b) => b.id);
+const rampOf = (id) => [0, 1, 2, 3, 4, 5].slice(0, byId[id].rotations).map((r) => rotationSpec(byId[id], r * 3));
+check('the exam hold after M3 is gone — M4 follows it directly',
+  !byId.H1 && ids.indexOf('M4') === ids.indexOf('M3') + 1, ids.join(' '));
+check('M1–M3 and M6 run four rotations, 13 sessions',
+  ['M1', 'M2', 'M3', 'M6'].every((id) => byId[id].rotations === 4 && byId[id].sessions === 13));
+check('M4 and M5 run six rotations, 19 sessions',
+  ['M4', 'M5'].every((id) => byId[id].rotations === 6 && byId[id].sessions === 19));
+check('every ramp block has a ramp of its own length',
+  BLOCKS.filter((b) => b.kind === 'ramp').every((b) => RAMPS[b.rotations]?.rir.length === b.rotations
+    && RAMPS[b.rotations].step.length === b.rotations));
+check('six rotations: RIR 3 → 2 → 2 → 1 → 1 → 0.5',
+  rampOf('M4').map((s) => s.rir).join(',') === '3,2,2,1,1,0.5', rampOf('M4').map((s) => s.rir).join(','));
+check('either length, only the last rotation runs below RIR 1',
+  ['M3', 'M4'].every((id) => rampOf(id).filter((s) => s.rir < 1).length === 1
+    && rampOf(id).at(-1).rir < 1));
+check('six rotations add a set at every RIR step: 0 1 1 2 2 3',
+  rampOf('M4').map((s) => s.step).join(' ') === '0 1 1 2 2 3', rampOf('M4').map((s) => s.step).join(' '));
+
+// Four-rotation blocks must prescribe exactly what they did before: a set on
+// lift 1 from rotation 2, on lift 3 from rotation 3, on lift 4 at the peak.
+const oldBonus = (block, r, i) => (r >= 1 && i === 0 ? 1 : 0) + (r >= 2 && i === 2 ? 1 : 0)
+  + (block.extraAccessorySet && r >= 3 && i === 3 ? 1 : 0);
+check('four-rotation blocks keep their old set ramp',
+  ['M1', 'M2', 'M3'].every((id) => [0, 1, 2, 3].every((r) => [0, 1, 2, 3, 4].every((i) =>
+    setBonus(byId[id], rotationSpec(byId[id], r * 3), i) === oldBonus(byId[id], r, i)))));
+check('M4 is the peak block: lift 4 earns its set in the last rotation only',
+  setBonus(byId.M4, rotationSpec(byId.M4, 15), 3) === 1 && setBonus(byId.M4, rotationSpec(byId.M4, 12), 3) === 0);
+check('M5 runs standard volume', [0, 3, 6, 9, 12, 15].every((s) => setBonus(byId.M5, rotationSpec(byId.M5, s), 3) === 0));
+check('M4 session 19 is the deload, session 18 is not',
+  rotationSpec(byId.M4, 18).isDeload && !rotationSpec(byId.M4, 17).isDeload);
+
+const now = at(6 + 13 + 13 + 3);     // the log as of 2 Dec: M0, M1, M2, three of M3
+check('today’s position is untouched: M3, session 4, rotation 2',
+  now.block.id === 'M3' && now.sessionNumber === 4 && now.spec.label === 'Rotation 2' && now.spec.rir === 2,
+  `${now.block.id} s${now.sessionNumber} ${now.spec.label} RIR ${now.spec.rir}`);
+check('M3’s deload is followed by M4, session 1',
+  at(6 + 13 * 3 - 1).spec.isDeload && at(6 + 13 * 3).block.id === 'M4' && at(6 + 13 * 3).sessionNumber === 1);
+check('then M5 after 19 more', at(6 + 13 * 3 + 19).block.id === 'M5');
+
+// The deload stamp is the block's rotation count, so a six-rotation block's
+// rotation 5 (stamped 4) stays a working session.
+check('a six-rotation deload is stamped 6, a four-rotation one 4',
+  rotationSpec(byId.M4, 18).rotation === 6 && rotationSpec(byId.M3, 12).rotation === 4);
+check('stamps are read against their own block',
+  isDeloadSet({ block: 'M2', rotation: 4 }) && !isDeloadSet({ block: 'M4', rotation: 4 })
+    && isDeloadSet({ block: 'M4', rotation: 6 }) && !isDeloadSet({ block: 'M0', rotation: null })
+    && !isDeloadSet({ exercise: 'Barbell Back Squat' }));
 
 // ── 3. Rotation order ─────────────────────────────────────────────────────
 console.log('\nRotation');
@@ -212,14 +263,68 @@ const deloadHist = (rotation) => ({ 'Barbell Back Squat': [
   ...[1, 2].map((set) => ({ date: '2026-10-08', exercise: 'Barbell Back Squat', set, reps: 6, weight: 35, rotation })),
 ] });
 const m2Open = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(4), block: byId.M2, spec: rotationSpec(byId.M2, 0) });
-check('next block restarts one increment below the pre-deload load, not the deload',
-  m2Open.weight === 57.5 && m2Open.lastSummary.date === '2026-10-05', `${m2Open.weight} kg from ${m2Open.lastSummary.date}`);
-const h1Open = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(4), block: byId.H1, spec: rotationSpec(byId.H1, 0) });
-check('a hold block after a deload holds the working load', h1Open.weight === 60, `${h1Open.weight} kg`);
+check('next block reopens at the pre-deload load, not the deload’s',
+  m2Open.weight === 60 && m2Open.targetReps === 6 && m2Open.lastSummary.date === '2026-10-05',
+  `${m2Open.weight} kg × ${m2Open.targetReps} from ${m2Open.lastSummary.date}`);
+const holdOpen = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(4), block: byId.H2, spec: rotationSpec(byId.H2, 0) });
+check('a hold block after a deload holds the working load', holdOpen.weight === 60, `${holdOpen.weight} kg`);
 const midDeload = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(4), block: byId.M1, spec: rotationSpec(byId.M1, 12) });
 check('logging deload sets does not compound the 60%', midDeload.weight === 35, `${midDeload.weight} kg`);
 const notDeload = prescribe({ exercise: sq, exerciseIndex: 0, history: deloadHist(0), block: byId.M2, spec: rotationSpec(byId.M2, 4) });
 check('an ordinary session is still read as the last one', notDeload.lastSummary.date === '2026-10-08');
+
+const logged = (name, date, sets, extra = {}) => sets.map(([w, r], i) =>
+  ({ date, exercise: name, set: i + 1, reps: r, weight: w, ...extra }));
+const m4Hist = { 'Barbell Back Squat': [
+  ...logged('Barbell Back Squat', '2027-01-25', [[60, 8], [60, 8], [60, 8]], { block: 'M4', rotation: 3 }),
+  ...logged('Barbell Back Squat', '2027-01-29', [[62.5, 7], [62.5, 7], [62.5, 7]], { block: 'M4', rotation: 4 }),
+  ...logged('Barbell Back Squat', '2027-02-08', [[37.5, 6], [37.5, 6]], { block: 'M4', rotation: 6 }),
+] };
+const m5Open = prescribe({ exercise: sq, exerciseIndex: 0, history: m4Hist, block: byId.M5, spec: rotationSpec(byId.M5, 0) });
+check('rotation 5 of a six-rotation block counts as work; its deload does not',
+  m5Open.lastSummary.date === '2027-01-29' && m5Open.weight === 62.5,
+  `${m5Open.weight} kg from ${m5Open.lastSummary.date}`);
+
+// ── 4d'. Block restart ────────────────────────────────────────────────────
+console.log('\nBlock restart');
+const opening = (exercise, index, sets, block = byId.M4) => prescribe({ exercise, exerciseIndex: index,
+  history: { [exercise.name]: sets }, block, spec: rotationSpec(block, 0) });
+
+const laterals = PROGRAM.A.exercises[3];                // 3 × 12–18, 2 kg steps
+const latOpen = opening(laterals, 3, logged(laterals.name, '2026-12-21', [[8, 15], [8, 15], [8, 15]]));
+check('a block reopens at the load it finished on, two reps under the floor',
+  latOpen.status === 'restart' && latOpen.weight === 8 && latOpen.targetReps === 13,
+  `${latOpen.weight} kg × ${latOpen.targetReps}`);
+
+const curls = PROGRAM.B.exercises[5];                   // 2 × 10–15
+const curlOpen = opening(curls, 5, logged(curls.name, '2026-12-21', [[10, 15], [10, 15]]));
+check('curls that finished at 10 kg reopen at 10 kg, not 8',
+  curlOpen.weight === 10 && curlOpen.targetReps === 13, `${curlOpen.weight} kg × ${curlOpen.targetReps}`);
+
+const sqOpen = opening(sq, 0, logged(sq.name, '2026-12-21', [[50, 7], [50, 7], [50, 7]]));
+check('never below the bottom of the range',
+  sqOpen.weight === 50 && sqOpen.targetReps === 6, `${sqOpen.weight} kg × ${sqOpen.targetReps}`);
+
+const cutOpen = opening(sq, 0, [
+  ...logged(sq.name, '2026-12-18', [[50, 8], [50, 8], [50, 8]]),
+  ...logged(sq.name, '2026-12-21', [[52.5, 6], [52.5, 5]]),
+]);
+check('a final session cut short at a new load reopens from the last completed one',
+  cutOpen.weight === 50 && cutOpen.targetReps === 6, `${cutOpen.weight} kg × ${cutOpen.targetReps}`);
+
+const neverDone = opening(sq, 0, logged(sq.name, '2026-12-21', [[52.5, 6], [52.5, 5]]));
+check('with nothing completed, the last load at the bottom of the range',
+  neverDone.weight === 52.5 && neverDone.targetReps === 6, `${neverDone.weight} kg × ${neverDone.targetReps}`);
+
+const ohtEx = PROGRAM.C.exercises[6];                   // 2 kg dumbbell steps
+const ohtOpen = opening(ohtEx, 6, logged(ohtEx.name, '2026-12-21', [[15, 12], [15, 12]]));
+check('an off-step load rounds down at the restart, never up (15 → 14, not 16)',
+  ohtOpen.weight === 14, `${ohtOpen.weight} kg`);
+
+const benchOpen = opening(benchEx, 1, logged(benchEx.name, '2027-03-20', [[50, 8], [50, 8], [50, 8]]), byId.M6);
+check('M6 reopens at the same load, inside its heavier rep range',
+  benchOpen.weight === 50 && benchOpen.repRange === '4–6' && benchOpen.targetReps === 6 && benchOpen.sets === 2,
+  `${benchOpen.weight} kg × ${benchOpen.targetReps} (${benchOpen.repRange}), ${benchOpen.sets} sets`);
 
 // ── 4e. Rest between sets and exercises ───────────────────────────────────
 console.log('\nRest');
@@ -386,7 +491,7 @@ check('either way the load is loadable', [afterLayoff, afterTraining].every((p) 
 console.log('\nCalendar');
 check('program starts Monday 17 August 2026', PROGRAM_START === '2026-08-17');
 check('17 Aug 2026 is a Monday', new Date(`${PROGRAM_START}T00:00:00`).getDay() === 1);
-check('blocks total 100 sessions', TOTAL_PLANNED_SESSIONS === 100, `${TOTAL_PLANNED_SESSIONS}`);
+check('blocks total 104 sessions', TOTAL_PLANNED_SESSIONS === 104, `${TOTAL_PLANNED_SESSIONS}`);
 check('August sessions do not consume the block', mesocycleState(['2026-08-10']).totalDone === 0);
 check('sessions from the 17th do', mesocycleState(['2026-08-17', '2026-08-19']).totalDone === 2);
 

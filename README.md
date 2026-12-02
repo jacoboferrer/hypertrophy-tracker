@@ -83,10 +83,12 @@ neither works, they stop with an explanation rather than testing nothing.
 
 ## How it works
 
-**Blocks are counted in sessions, not weeks.** A mesocycle is thirteen sessions
-— four A–B–C rotations plus a deload. Week-based blocks break the first time
-life takes a fortnight, and this log lost a fortnight in February, a month in
-April and two months to summer. A session-counted block can only be delayed.
+**Blocks are counted in sessions, not weeks.** A mesocycle is four or six A–B–C
+rotations plus a deload — 13 or 19 sessions. Week-based blocks break the first
+time life takes a fortnight, and this log lost a fortnight in February, a month
+in April and two months to summer. A session-counted block can only be delayed.
+From M4 the volume blocks run six rotations: the last working rotation of M1 and
+M2 was the best of the block, so the deload was arriving before any fatigue did.
 
 Position in the plan is derived entirely from logged sessions on or after
 `PROGRAM_START`, so there is no state to keep in sync. See `src/mesocycles.js`.
@@ -98,7 +100,10 @@ of the previous log, Day A ran seven times and Day C once.
 **Progression is double progression on every working set.** Load rises only
 when all sets reach the top of the rep range, and it comes from the top set,
 rounded to a real increment — 2.5 kg on a barbell, 2 kg on a dumbbell pair.
-Rotation 1 of each block opens one increment below the last block's finish.
+Rotation 1 of each block reopens at the load of the last completed session, two
+reps under its floor and never below the range — an easy first rotation that
+gives no weight back. (Through M3 it opened one increment lower, which a short
+block could not earn back: curls and lateral raises went in circles.)
 
 **Sets logged on the phone land in `localStorage` first** and merge with the
 Sheets pull on read, so a dead signal in the gym costs nothing. A service worker
