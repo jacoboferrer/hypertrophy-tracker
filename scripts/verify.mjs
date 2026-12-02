@@ -295,6 +295,7 @@ const latOpen = opening(laterals, 3, logged(laterals.name, '2026-12-21', [[8, 15
 check('a block reopens at the load it finished on, two reps under the floor',
   latOpen.status === 'restart' && latOpen.weight === 8 && latOpen.targetReps === 13,
   `${latOpen.weight} kg × ${latOpen.targetReps}`);
+check('and says the load was completed', /the 8 kg you last completed, 13 reps/.test(latOpen.message), latOpen.message);
 
 const curls = PROGRAM.B.exercises[5];                   // 2 × 10–15
 const curlOpen = opening(curls, 5, logged(curls.name, '2026-12-21', [[10, 15], [10, 15]]));
@@ -313,8 +314,16 @@ check('a final session cut short at a new load reopens from the last completed o
   cutOpen.weight === 50 && cutOpen.targetReps === 6, `${cutOpen.weight} kg × ${cutOpen.targetReps}`);
 
 const neverDone = opening(sq, 0, logged(sq.name, '2026-12-21', [[52.5, 6], [52.5, 5]]));
-check('with nothing completed, the last load at the bottom of the range',
-  neverDone.weight === 52.5 && neverDone.targetReps === 6, `${neverDone.weight} kg × ${neverDone.targetReps}`);
+check('with nothing completed, the last load used, at the bottom of the range — and it says “used”',
+  neverDone.weight === 52.5 && neverDone.targetReps === 6 && /the 52\.5 kg you last used, 6 reps/.test(neverDone.message),
+  `${neverDone.weight} kg × ${neverDone.targetReps}: ${neverDone.message}`);
+
+// Face pulls as logged: a lighter first set means no session ever counted as complete.
+const facePulls = PROGRAM.C.exercises[3];               // 3 × 15–20, 2.5 kg steps
+const fpOpen = opening(facePulls, 3, logged(facePulls.name, '2026-11-03', [[18, 12], [23, 12], [23, 12]]));
+check('face pulls with a lighter first set reopen at 22.5 kg, “last used”, not “completed”',
+  fpOpen.weight === 22.5 && fpOpen.targetReps === 15 && /you last used/.test(fpOpen.message),
+  `${fpOpen.weight} kg × ${fpOpen.targetReps}: ${fpOpen.message}`);
 
 const ohtEx = PROGRAM.C.exercises[6];                   // 2 kg dumbbell steps
 const ohtOpen = opening(ohtEx, 6, logged(ohtEx.name, '2026-12-21', [[15, 12], [15, 12]]));

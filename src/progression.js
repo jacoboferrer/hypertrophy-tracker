@@ -168,13 +168,15 @@ export function prescribe({ exercise, exerciseIndex, history, block, spec }) {
   // way to the bottom of a wide range would only re-create the circle in reps.
   // A final session cut short at a new load is not a finish to reopen from,
   // and the load rounds down, never up: 15 kg on 2 kg steps reopens at 14.
+  // With nothing ever completed — face pulls whose first set is always lighter
+  // — it falls back to the last load used, and the message must say so.
   if (firstExposure && block.kind === 'ramp') {
     const finished = past.find((s) => s.complete);
     const step = meta.increment || 0.5;
     const weight = Math.max(step, Math.floor((finished ? finished.load : last.load) / step + 1e-9) * step);
     const targetReps = Math.min(Math.max(lo, (finished ? finished.minReps : lo) - 2), hi);
     return { ...base, targetReps, weight, status: 'restart', lastSummary,
-      message: `Block restart — the ${weight} kg you last completed, ${targetReps} reps: an easy first rotation without giving weight back` };
+      message: `Block restart — the ${weight} kg you last ${finished ? 'completed' : 'used'}, ${targetReps} reps: an easy first rotation without giving weight back` };
   }
 
   const extraNote = last.extras
