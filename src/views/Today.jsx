@@ -79,6 +79,15 @@ function SetLogger({ exercise, prescription, loggedSets, day, block, spec, onLog
     onLogged?.(`${exercise.name} — set ${i + 1} undone`);
   };
 
+  // Drop the last extra row, but only while it is still empty: a logged set
+  // has to be undone first, and the prescribed rows never go.
+  const removable = rowCount > prescription.sets && !loggedSets[rowCount - 1];
+  const removeRow = () => {
+    const last = rowCount - 1;
+    setExtraSlots(last - prescription.sets);
+    setDrafts(({ [last]: _, ...rest }) => rest);
+  };
+
   const anyLogged = loggedSets.some((s) => s?.id);
 
   return (
@@ -126,6 +135,11 @@ function SetLogger({ exercise, prescription, loggedSets, day, block, spec, onLog
         <button className="btn small ghost" onClick={() => setExtraSlots((n) => n + 1)}>
           + Add a set
         </button>
+        {removable && (
+          <button className="btn small ghost" onClick={removeRow}>
+            − Remove extra set
+          </button>
+        )}
         <span className="muted">
           Rest {clock(restFor(exercise))} between sets.{' '}
           {anyLogged && 'Tap ✓ to undo. '}
